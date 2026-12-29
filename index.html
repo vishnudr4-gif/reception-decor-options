@@ -25,7 +25,7 @@ const dec=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0));
 let decor=1,dark=false,T=0,over=true,inside,yaw,pitch,dist,pos,tgt;
 function mode(v){inside=v;document.getElementById('in').className=v?'on':'';document.getElementById('out').className=v?'':'on';
   if(v){yaw=0;pitch=.08;pos=[0,2.6,5.5]}else{yaw=.45;pitch=.75;dist=44;tgt=[0,0,0]}
-  document.getElementById('hint').textContent=(v?'Drag to look around · scroll to walk':'Drag to rotate · scroll to zoom')+' · 392 chairs + 24 sofas · 464 guests · 120 × 100 ft';draw()}
+  document.getElementById('hint').textContent=(v?'Drag to look around · scroll or pinch to walk':'Drag to rotate · scroll or pinch to zoom')+' · 392 chairs + 24 sofas · 464 guests · 120 × 100 ft';draw()}
 function mul(a,b){const r=new Array(16).fill(0);for(let i=0;i<4;i++)for(let j=0;j<4;j++)for(let k=0;k<4;k++)r[j*4+i]+=a[k*4+i]*b[j*4+k];return r}
 function draw(){const w=cv.clientWidth*devicePixelRatio,h=cv.clientHeight*devicePixelRatio;if(cv.width!=Math.round(w)||cv.height!=Math.round(h)){cv.width=w;cv.height=h}gl.viewport(0,0,w,h);
   const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
@@ -49,11 +49,18 @@ function draw(){const w=cv.clientWidth*devicePixelRatio,h=cv.clientHeight*device
     [aP,aN,...aI].forEach(a=>{gl.disableVertexAttribArray(a);X.vertexAttribDivisorANGLE(a,0)});gl.useProgram(gp);gl.uniformMatrix4fv(gM,false,mul(P,V));gl.uniform1f(gH,cv.height*k*.5);gl.uniform3fv(gC,M.h);
     gl.bindBuffer(gl.ARRAY_BUFFER,gb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(v),gl.DYNAMIC_DRAW);gl.enableVertexAttribArray(gA);gl.vertexAttribPointer(gA,4,gl.FLOAT,false,0,0);
     gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.depthMask(false);gl.drawArrays(gl.POINTS,0,v.length/4);gl.depthMask(true);gl.disable(gl.BLEND);gl.disableVertexAttribArray(gA);gl.useProgram(pg)}}
-let last=null;
-cv.onpointerdown=e=>{last=[e.clientX,e.clientY];cv.setPointerCapture(e.pointerId)};cv.onpointerup=()=>last=null;
-cv.onpointermove=e=>{if(!last)return;const dx=e.clientX-last[0],dy=e.clientY-last[1];last=[e.clientX,e.clientY];yaw-=dx*.006*(inside?-1:1);
-  pitch=inside?Math.max(-.9,Math.min(1.2,pitch+dy*.005)):Math.max(.08,Math.min(1.5,pitch+dy*.006));draw()};
-cv.onwheel=e=>{e.preventDefault();if(inside){const s=-e.deltaY*.012;pos[0]=Math.max(-17,Math.min(17,pos[0]-Math.sin(yaw)*s));pos[2]=Math.max(-14,Math.min(14,pos[2]-Math.cos(yaw)*s))}else dist=Math.max(15,Math.min(150,dist*(1+e.deltaY*.001)));draw()};
+// one finger (or mouse) turns the view; two fingers pinch to walk inside, or zoom outside
+const touches=new Map();let spread=0;
+const gap=()=>{const [p,q]=[...touches.values()];return Math.hypot(p[0]-q[0],p[1]-q[1])};
+function walk(s){pos[0]=Math.max(-17,Math.min(17,pos[0]-Math.sin(yaw)*s));pos[2]=Math.max(-14,Math.min(14,pos[2]-Math.cos(yaw)*s))}
+function zoom(f){dist=Math.max(15,Math.min(150,dist*f))}
+cv.onpointerdown=e=>{touches.set(e.pointerId,[e.clientX,e.clientY]);try{cv.setPointerCapture(e.pointerId)}catch(_){}if(touches.size==2)spread=gap()};
+cv.onpointerup=cv.onpointercancel=cv.onlostpointercapture=e=>{touches.delete(e.pointerId);if(touches.size==2)spread=gap()};
+cv.onpointermove=e=>{const last=touches.get(e.pointerId);if(!last)return;const dx=e.clientX-last[0],dy=e.clientY-last[1];touches.set(e.pointerId,[e.clientX,e.clientY]);
+  if(touches.size>1){const g=gap();if(inside)walk((g-spread)*.03);else if(g>10&&spread>10)zoom(spread/g);spread=g}
+  else{yaw-=dx*.006*(inside?-1:1);pitch=inside?Math.max(-.9,Math.min(1.2,pitch+dy*.005)):Math.max(.08,Math.min(1.5,pitch+dy*.006))}
+  draw()};
+cv.onwheel=e=>{e.preventDefault();if(inside)walk(-e.deltaY*.012);else zoom(1+e.deltaY*.001);draw()};
 document.getElementById('in').onclick=()=>mode(true);document.getElementById('out').onclick=()=>mode(false);addEventListener('resize',draw);document.getElementById('top').onclick=()=>{mode(false);yaw=0;pitch=1.5;over=false;document.getElementById('ov').className='';draw()};const ov=document.getElementById('ov');ov.className='on';ov.onclick=()=>{over=!over;ov.className=over?'on':'';draw()};mode(true);
 let moving=true,then=0;const mv=document.getElementById('mv');mv.onclick=()=>{moving=!moving;mv.className=moving?'on':''};
 const lt=document.getElementById('lt');function look(n,d){decor=n;dark=d;document.getElementById('d1').className=n==1?'on':'';document.getElementById('d2').className=n==2?'on':'';document.getElementById('d3').className=n==3?'on':'';document.getElementById('d4').className=n==4?'on':'';document.getElementById('d5').className=n==5?'on':'';document.getElementById('d6').className=n==6?'on':'';lt.className=d?'':'on';draw()}
